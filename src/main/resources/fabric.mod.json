@@ -1,8 +1,8 @@
 {
     "schemaVersion": 1,
-    "id": "firesuppressor",
-    "version": "1.1.0",
-    "name": "Fire Suppressing Cauldrons",
+    "id": "${id}",
+    "version": "${version}",
+    "name": "${name}",
     "description":
         "Disables fire spread within range of any cauldrons.",
 
@@ -32,10 +32,10 @@
     ],
 
     "depends": {
-        "fabricloader": ">=0.18.2",
-        "minecraft": "~1.21.11",
-        "java": ">=21",
-        "fabric-api": "*"
+        "fabricloader": ">=${loader}",
+        "minecraft": "${minecraft}",
+        "java": ">=${java}",
+        "fabric-lifecycle-events-v1": "*"
     },
 
     "suggests": {}

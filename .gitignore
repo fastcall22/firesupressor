@@ -8,6 +8,9 @@
 /gradle/wrapper/gradle-wrapper.jar
 /out
 /run
+/versions
+
+
 
 *.DS_Store
 *.hprof

@@ -35,7 +35,9 @@
         "fabricloader": ">=${loader}",
         "minecraft": "${minecraft}",
         "java": ">=${java}",
-        "fabric-lifecycle-events-v1": "*"
+        "fabric-lifecycle-events-v1": "*",
+        "fabric-game-rule-api-v1": "*",
+        "fabric-registry-sync-v0": "*"
     },
 
     "suggests": {}

@@ -5,10 +5,14 @@ import java.util.HashMap;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.gamerule.v1.GameRuleBuilder;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.gamerules.GameRuleCategory;
 import net.minecraft.world.level.gamerules.GameRules;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.slf4j.Logger;
@@ -20,6 +24,14 @@ import org.slf4j.LoggerFactory;
 public class FireSuppressorMod implements ModInitializer {
     public static final String MOD_ID = "firesuppressor";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    public static final GameRule<Integer> MAX_PROTECT_RADIUS = GameRuleBuilder
+        .forInteger(128)
+        .range(2, 512)
+        .category(GameRuleCategory.UPDATES)
+        .buildAndRegister(Identifier.fromNamespaceAndPath(MOD_ID, "max_protect_radius"));
+
+    public static final int PERSISTENCE_TICKS = 8;
 
 
     public static HashMap<PoiManager, ArrayList<ImmutablePair<BlockPos, Integer>>> cache_by_poimanager =
@@ -33,50 +45,32 @@ public class FireSuppressorMod implements ModInitializer {
     }
 
 
-    public static boolean any_cauldron_nearby(
-        net.minecraft.server.level.ServerLevel self,
-        BlockPos at
-    ) {
-        // the server is determined to ignite the block at `at`. check if this block is covered by a cauldron.
-        int fire_spread_radius = self.getGameRules().get(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER);
+    public static boolean any_cauldron_nearby(net.minecraft.server.level.ServerLevel self, BlockPos at) {
+        // the game has determined that this fire or lava block will spread fire.
+        // check for cauldrons and cancel it, if there are any nearby.
+        int protect_radius = self.getGameRules().get(MAX_PROTECT_RADIUS);
 
-        // derive the protection radius from the `fire_spread_radius` gamerule.
-        // from testing, it seems fire spread is effectively disabled for values 0, 1, and 2.
-        //
-        // R > 2          gamerule range
-        // -1 <= R <= 2   default range
-        // -1 <  R        not possible
-        //
-        int protect_radius = fire_spread_radius;
-        if ( fire_spread_radius <= 2 ) {
-            // when radius is 0, fire/lava spreads, but only to the block a player occupies (in theory)
-            // for other values up to 2, such a small protection range is effectively useless
-            //
-            // in either case, use the default protection range
-            protect_radius = 128;
-        }
-
-        // search nearby cauldrons
+        // search nearby cauldrons.  `poi.find` will synchronously load and cache POI tables of unloaded chunks.
         final int PROTECT_RADIUS_SQ = protect_radius * protect_radius;
         final PoiManager poi = self.getPoiManager();
         final var any_poi_cauldron = poi.find(
             holder -> holder.is(PoiTypes.LEATHERWORKER),
-            pos -> at.distSqr(pos) <= PROTECT_RADIUS_SQ,
+            pos -> at.distSqr(pos) < PROTECT_RADIUS_SQ,
             at, protect_radius,
             PoiManager.Occupancy.ANY
         );
-
-        // check any moving cauldrons
-        boolean any_cached_cauldron = true;
-        if ( any_poi_cauldron.isEmpty() ) {
-            var cache = cache_by_poimanager.get(poi);
-            any_cached_cauldron = (
-                cache != null
-                && cache.stream().anyMatch(entry -> entry.getLeft().distSqr(at) <= PROTECT_RADIUS_SQ)
-            );
+        if ( any_poi_cauldron.isPresent() ) {
+            return true;
         }
 
-        return any_poi_cauldron.isPresent() || any_cached_cauldron;
+        // check any moving cauldrons
+        var cache = cache_by_poimanager.get(poi);
+        boolean any_cached_cauldron = (
+            cache != null
+            && cache.stream().anyMatch(entry -> entry.getLeft().distSqr(at) < PROTECT_RADIUS_SQ)
+        );
+
+        return any_cached_cauldron;
     }
 
 
@@ -88,7 +82,7 @@ public class FireSuppressorMod implements ModInitializer {
 
         // insert entry
         var cache = cache_by_poimanager.computeIfAbsent(self, k -> new ArrayList<>());
-        int expires = FireSuppressorMod.server.getTickCount() + 8;
+        int expires = FireSuppressorMod.server.getTickCount() + PERSISTENCE_TICKS;
         cache.add(new ImmutablePair<>(pos, expires));
     }
 
